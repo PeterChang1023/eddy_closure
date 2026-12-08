@@ -39,7 +39,11 @@ p.add_argument("--skill-every", type=int, default=20, help="sample-based skill e
 p.add_argument("--skill-cases", type=int, default=400)
 p.add_argument("--skill-ens", type=int, default=16)
 p.add_argument("--sample-steps", type=int, default=100)
-p.add_argument("--final-cases", type=int, default=1000, help="cases for the final scoring of best.pt")
+p.add_argument("--patience", type=int, default=0,
+               help="early stopping: stop after this many epochs without validation-loss improvement; 0 = off")
+p.add_argument("--min-delta", type=float, default=1e-3, help="relative improvement that counts for early stopping")
+p.add_argument("--final-cases", type=int, default=1000,
+               help="cases for the final scoring of best.pt; 0 = skip (use eval_ddpm.py instead)")
 p.add_argument("--final-ens", type=int, default=32, help="members for the final scoring of best.pt")
 p.add_argument("--threads", type=int, default=30)
 p.add_argument("--seed", type=int, default=0)
@@ -107,7 +111,11 @@ print(f"{sum(q.numel() for q in model.parameters()) / 1e6:.2f} M parameters", fl
 truth = {k: fields["EMF"][split[k]] for k in ("valid", "test")}
 skill_kw = dict(norm=norm, truth=truth, n_cases=a.skill_cases, n_ens=a.skill_ens, n_steps=a.sample_steps)
 hist, fig_path = dc.train(model, diff, loaders, a.epochs, a.lr, run_dir, fig_dir, run_name, config,
-                          ema_decay=a.ema or None, skill_every=a.skill_every, skill_kw=skill_kw)
+                          ema_decay=a.ema or None, skill_every=a.skill_every, skill_kw=skill_kw,
+                          patience=a.patience, min_delta=a.min_delta)
+if not a.final_cases:
+    print("training done; final scoring skipped (run eval_ddpm.py)", flush=True)
+    raise SystemExit
 
 # final scoring of best.pt with a larger ensemble, plus example profiles
 model.load_state_dict(torch.load(f"{run_dir}/best.pt"))

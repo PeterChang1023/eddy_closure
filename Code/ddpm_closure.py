@@ -473,8 +473,12 @@ def plot_losses(hist, path, title=""):
 
 
 def train(model, diff, loaders, epochs, lr, run_dir, fig_dir, run_name, config,
-          ema_decay=None, skill_every=0, skill_kw=None):
+          ema_decay=None, skill_every=0, skill_kw=None, patience=0, min_delta=1e-3):
     """Train and save a loss-vs-epoch figure every epoch.
+
+    patience > 0: early stopping. Stop when the validation DDPM loss (of the EMA weights, if any)
+    has not improved by more than a fraction min_delta of its best value for `patience` epochs.
+    The learning-rate schedule still spans `epochs`; hist["stopped_epoch"] records where it stopped.
 
     ema_decay: keep an EMA copy of the weights, used for evaluation, sampling and saving.
     skill_every > 0: every that many epochs (and at the end), sample an ensemble on valid and
@@ -488,6 +492,8 @@ def train(model, diff, loaders, epochs, lr, run_dir, fig_dir, run_name, config,
     ema = EMA(model, ema_decay) if ema_decay else None
     hist = {"train": [], "valid": [], "test": [], "skill": []}
     best = float("inf")
+    best_vl, since_best = float("inf"), 0
+    hist["stopped_epoch"] = None
     fig_path = os.path.join(fig_dir, f"loss_{run_name}.png")
     for ep in range(1, epochs + 1):
         model.train()
@@ -526,9 +532,22 @@ def train(model, diff, loaders, epochs, lr, run_dir, fig_dir, run_name, config,
         elif not skill_every and hist["valid"][-1] < best:
             best = hist["valid"][-1]
             torch.save(net.state_dict(), os.path.join(run_dir, "best.pt"))
+        stop = False
+        if patience:
+            if hist["valid"][-1] < best_vl * (1 - min_delta):
+                best_vl, since_best = hist["valid"][-1], 0
+            else:
+                since_best += 1
+            msg += f"  [no valid improvement for {since_best}/{patience}]" if since_best else ""
+            if since_best >= patience:
+                stop = True
+                hist["stopped_epoch"] = ep
+                msg += f"\nearly stop at epoch {ep}: best valid loss {best_vl:.4f}"
         print(msg + f"  ({time.time() - t0:.0f}s)", flush=True)
         with open(os.path.join(run_dir, "history.json"), "w") as f:
             json.dump({"config": config, "history": hist}, f, indent=1)
         plt.close(plot_losses(hist, fig_path, run_name))  # refreshed every epoch
+        if stop:
+            break
     torch.save(net.state_dict(), os.path.join(run_dir, "last.pt"))
     return hist, fig_path

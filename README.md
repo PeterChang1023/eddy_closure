@@ -56,11 +56,14 @@ Location on lorenz: `/data92/PeterChang/Dycore_data/PR0/`, HDF5 files with one d
 - **Normalization:** z-score (mean 0, std 1) per variable, using statistics from the training period only. Never min-max to $[-1, 1]$, because atmospheric fields have no upper bound.
 - **Split:** chronological walk-forward (train → valid → test, default 70/15/15), with an `n_hist`-step (41-step) gap between blocks so no input window overlaps another block. Expanding-window folds are optional.
 - **DDPM:** 1-D U-Net over latitude, conditioned on the 82 input channels (41 steps × $[\overline{u}]$, $[\overline{T}]$). It uses epsilon prediction, a cosine schedule and 1000 diffusion steps.
+- **Multi-level version:** `Code/preprocess_3d.py` makes `data/<EXP>_zonal_mean_sigma.nc` (time, 20 sigma levels, lat; level 0 is the top). `train_ddpm.py --levels` trains a 2-D U-Net over (level, latitude); `--norm per_lev` z-scores each level separately, `--norm global` uses one mean/std per variable.
+- **Training options** (`Code/train_ddpm.py`): EMA of the weights (`--ema`), hemispheric flip augmentation (`--hemi-flip`, valid for the symmetric, topography-free dycore), early stopping on the validation loss (`--patience`, `--min-delta`). Every run checks the input window (t-40 … t) and the split before training.
+- **Evaluation** (`Code/eval_ddpm.py`): DDIM ensemble (100 steps) at evenly spaced test times; ensemble-mean RMSE, fair CRPS and spread/skill, both cos(lat)-weighted and equal-weighted, overall and per level. The climatology is the training-period mean at each (level, latitude). `Code/baselines.py` scores an AR1 model of $[\overline{u'v'}]$ and a ridge regression from $[\overline{u}]$, $[\overline{T}]$ at time t on the same test times.
 - **Output of each run:** `Figures/loss_<run>.png` (training / validation / testing loss vs epoch, updated every epoch), plus `runs/<run>/` (best and last weights, loss history, normalization stats).
 
 ## Structure
 
-- `Code/`: `preprocess.py`, `ddpm_closure.py` (data, split, normalization, model, training), `eddy_closure_ddpm.ipynb` (runs everything)
+- `Code/`: `preprocess.py`, `preprocess_3d.py`, `ddpm_closure.py` (data, split, normalization, model, training, sampling, scores), `train_ddpm.py` (command-line training), `eval_ddpm.py` (ensemble evaluation), `baselines.py` (AR1 and regression baselines), `eddy_closure_ddpm.ipynb` (the original 1-D pipeline)
 - `Figures/`: generated plots
 - On lorenz only: `data/` (preprocessed fields), `runs/` (checkpoints), `logs/`
 
