@@ -33,6 +33,7 @@ p.add_argument("--pick", choices=("case", "balanced"), default="balanced",
                help="balanced: the test time whose [u'v'] has the strongest positive AND negative structure "
                     "(largest min(max, -min)); case: use --case")
 p.add_argument("--ens", type=int, default=8)
+p.add_argument("--vmax", type=float, default=0, help="colour range +-vmax (m2/s2); 0 = 1.1 x the 99.5th percentile of |truth|")
 p.add_argument("--sample-steps", type=int, default=100)
 p.add_argument("--seed", type=int, default=0)
 p.add_argument("--threads", type=int, default=4)
@@ -88,7 +89,7 @@ def phys(z):
 
 
 truth = fields["EMF"][t]
-vmax = float(np.percentile(np.abs(truth), 99.5)) * 1.1
+vmax = a.vmax or float(np.percentile(np.abs(truth), 99.5)) * 1.1
 levels = np.linspace(-vmax, vmax, 25)
 rmse_final = float(np.sqrt(((phys(final[:, 0].numpy()).mean(0) - truth) ** 2 *
                             np.cos(np.deg2rad(lat))).mean() / np.cos(np.deg2rad(lat)).mean()))
@@ -141,13 +142,13 @@ from PIL import Image  # noqa: E402
 
 sm = plt.cm.ScalarMappable(cmap="RdBu_r", norm=plt.Normalize(-vmax, vmax))
 draw(0)
-fig.colorbar(sm, ax=axs.tolist(), shrink=0.9, pad=0.02, label="[u'v'] (m$^2$/s$^2$)")
+fig.colorbar(sm, ax=axs.tolist(), shrink=0.9, pad=0.02, extend="both", label="[u'v'] (m$^2$/s$^2$)")
 images, durs = [], []
 for k in range(len(frames)):
     draw(k)
     fig.canvas.draw()
     images.append(Image.fromarray(np.asarray(fig.canvas.buffer_rgba())[..., :3]).convert("P", palette=Image.ADAPTIVE))
     durs.append(duration(k))
-out = f"{ROOT}/Figures/denoising_{a.run}.gif"
+out = f"{ROOT}/Figures/denoising_{a.run}_day{days[t]:.1f}.gif"
 images[0].save(out, save_all=True, append_images=images[1:], duration=durs, loop=0, optimize=True)
 print("wrote", out, f"({len(images)} frames, {sum(durs) / 1000:.1f} s)")
