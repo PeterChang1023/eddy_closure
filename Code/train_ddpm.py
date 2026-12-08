@@ -38,6 +38,9 @@ p.add_argument("--base-channels", type=int, default=64)
 p.add_argument("--diffusion-steps", type=int, default=1000)
 p.add_argument("--ema", type=float, default=0.999, help="EMA decay; 0 = off")
 p.add_argument("--hemi-flip", action="store_true", help="mirror half the training samples about the equator")
+p.add_argument("--target", choices=("full", "anomaly"), default="full",
+               help="full: generate [u'v']; anomaly: generate [u'v'] minus its training-period time mean at each "
+                    "(level, latitude) (saved as emf_climatology.npy); inputs are unchanged either way")
 p.add_argument("--skill-every", type=int, default=20, help="sample-based skill every N epochs; 0 = off")
 p.add_argument("--skill-cases", type=int, default=400)
 p.add_argument("--skill-ens", type=int, default=16)
@@ -87,6 +90,14 @@ split = dc.walk_forward_split(n_time, a.split_hist, config["split_frac"])
 for k, idx in split.items():
     print(f"{k:5s}: {len(idx):6d} samples, target days {days[idx[0]]:8.1f} - {days[idx[-1]]:8.1f}", flush=True)
 
+if a.target == "anomaly":
+    # the climatology uses training targets only; the flip would need an exactly antisymmetric climatology
+    assert not a.hemi_flip, "--hemi-flip is not implemented for --target anomaly"
+    assert not a.final_cases and not a.skill_every, "use eval_ddpm.py to score anomaly runs (adds the climatology back)"
+    emf_clim = fields["EMF"][split["train"]].mean(0, dtype=np.float64).astype(np.float32)
+    np.save(f"{run_dir}/emf_climatology.npy", emf_clim)
+    fields["EMF"] = fields["EMF"] - emf_clim
+    print("target: [u'v'] anomaly (minus the training-period mean at each (level, latitude))", flush=True)
 norm = dc.Normalizer(per_lev=(a.norm == "per_lev")).fit(fields, split["train"], a.n_hist)
 fields_n = {k: norm.transform(k, fields[k]).astype(np.float32) for k in ("u", "T", "EMF")}
 with open(f"{run_dir}/normalization.json", "w") as f:

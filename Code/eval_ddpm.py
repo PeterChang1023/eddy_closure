@@ -67,6 +67,13 @@ fields = dc.load_fields(f"{ROOT}/data/{data_file}", spinup_steps=cfg["spinup_ste
 lat, days = fields["lat"], fields["time"]
 n_time = fields["u"].shape[0]
 split = dc.walk_forward_split(n_time, cfg.get("split_hist", n_hist), tuple(cfg["split_frac"]))
+emf_full = fields["EMF"]                      # scoring is always on the full [u'v']
+emf_clim = 0.0
+if cfg.get("target", "full") == "anomaly":    # the model generates [u'v'] minus this climatology
+    emf_clim = fields["EMF"][split["train"]].mean(0, dtype=np.float64).astype(np.float32)
+    assert np.allclose(emf_clim, np.load(f"{run_dir}/emf_climatology.npy"), atol=1e-4), "climatology differs"
+    fields = dict(fields, EMF=fields["EMF"] - emf_clim)
+    print("target: anomaly; the training climatology is added back before scoring", flush=True)
 norm = dc.Normalizer(per_lev=(cfg.get("norm") == "per_lev")).fit(fields, split["train"], n_hist)
 saved = json.load(open(f"{run_dir}/normalization.json"))
 for k in ("u", "T", "EMF"):  # must match what the model was trained with
@@ -122,13 +129,13 @@ with torch.no_grad():
         el = time.time() - t0
         print(f"sampled {done}/{len(pick)} cases, {el / 60:.1f} min, ~{el / done * (len(pick) - done) / 60:.1f} min left",
               flush=True)
-ens = norm.inverse("EMF", np.concatenate(out).reshape(len(pick), a.ens, *shape)).astype(np.float32)
-obs = fields["EMF"][idx[pick]]
+ens = (norm.inverse("EMF", np.concatenate(out).reshape(len(pick), a.ens, *shape)) + emf_clim).astype(np.float32)
+obs = emf_full[idx[pick]]
 np.savez_compressed(f"{run_dir}/ensemble_{a.split}.npz", ens=ens, obs=obs, target_index=idx[pick],
                     day=days[idx[pick]], lat=lat, lev=fields.get("lev", np.array([])))
 
 # ---- scores
-clim = fields["EMF"][split["train"]].mean(0)  # training-period time mean at each (level, latitude)
+clim = emf_full[split["train"]].mean(0)  # training-period time mean at each (level, latitude)
 w = np.cos(np.deg2rad(lat))
 w = w / w.mean()                               # mean 1 over latitude
 crps = dc.crps_ensemble(ens, obs)              # (case, [lev,] lat)

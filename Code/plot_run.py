@@ -33,11 +33,14 @@ ens, obs, days, lat, lev = z["ens"], z["obs"], z["day"], z["lat"], z["lev"]
 n_hist, norm = cfg["n_hist"], cfg.get("norm", "per_lev")
 win = f"t-{n_hist - 1} ... t ({n_hist} steps)" if n_hist > 1 else "t only (1 step)"
 win_short = win.split(" (")[0]
+anom = cfg.get("target", "full") == "anomaly"
+tag = "_anom" if anom else ""
 plt.rcParams.update({"font.size": 12, "axes.labelsize": 13, "axes.titlesize": 13})
 
 
 def titles(fig, what):
-    fig.suptitle(f"DDPM {what}  |  input {win_short}  |  {NORM_SHORT[norm]}", fontsize=20, fontweight="bold")
+    fig.suptitle(f"DDPM {what}  |  input {win_short}  |  {NORM_SHORT[norm]}" + ("  |  anomaly output" if anom else ""),
+                 fontsize=20, fontweight="bold")
     fig.text(0.5, 0.005, f"test, {res['n_cases']} cases x {res['n_ens']} members, cos(lat) weighted  |  run {a.run}",
              ha="center", fontsize=8, color="0.4")
 
@@ -58,7 +61,7 @@ for ax in axs:
     ax.legend(fontsize=10)
 titles(fig, "scores")
 fig.tight_layout(rect=(0, 0.02, 1, 1))
-out = f"{ROOT}/Figures/eval_levels_h{n_hist}_{norm}_test.png"
+out = f"{ROOT}/Figures/eval_levels_h{n_hist}_{norm}{tag}_test.png"
 fig.savefig(out)
 print("wrote", out)
 
@@ -87,7 +90,8 @@ for r, k in enumerate(sel):
 axes[0, 0].invert_yaxis()
 for ax in axes[-1]:
     ax.set_xlabel("latitude")
-fig.suptitle(f"DDPM samples  |  input {win_short}  |  {NORM_SHORT[norm]}", fontsize=20, fontweight="bold")
-out = f"{ROOT}/Figures/samples_h{n_hist}_{norm}_test.png"
+fig.suptitle(f"DDPM samples  |  input {win_short}  |  {NORM_SHORT[norm]}" + ("  |  anomaly output" if anom else ""),
+             fontsize=20, fontweight="bold")
+out = f"{ROOT}/Figures/samples_h{n_hist}_{norm}{tag}_test.png"
 fig.savefig(out)
 print("wrote", out)

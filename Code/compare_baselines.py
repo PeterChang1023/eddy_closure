@@ -264,7 +264,7 @@ def score(mu, sig, weighted, axes):
     return {k: (np.round(v, 4).tolist() if np.ndim(v) else round(float(v), 4)) for k, v in d.items()}
 
 
-res = {"run": a.run, "n_hist": n_hist, "window": win, "norm": in_norm, "n_cases": int(len(tt)), "lev": np.asarray(lev).tolist(),
+res = {"run": a.run, "n_hist": n_hist, "window": win, "norm": in_norm, "target": cfg.get("target", "full"), "n_cases": int(len(tt)), "lev": np.asarray(lev).tolist(),
        "settings": {"LR_alpha": lr_alpha, "LR_features": n_feat, "EOF_K": eof_K, "EOF_alpha": eof_alpha,
                     "LLR_alpha": llr_alpha}}
 for name, (mu, sig) in {"LR": (mu_lr, sig_lr), "EOF-LR": (mu_eof, sig_eof), "LLR": (mu_llr, sig_llr)}.items():

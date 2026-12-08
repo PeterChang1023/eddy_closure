@@ -35,6 +35,7 @@ def main():
     plt.rcParams.update({"font.size": 12, "axes.labelsize": 13})
     for r in res:
         norm = r.get("norm", "per_lev")
+        anom = r.get("target", "full") == "anomaly"
         fig, ax = plt.subplots(figsize=(7.5, 6.6), dpi=130)
         for m, mk, col in methods:
             pl, c = r[m]["per_level_coslat"], r[m]["coslat"]
@@ -47,11 +48,12 @@ def main():
         ax.set_ylabel("sigma")
         ax.invert_yaxis()
         s = r["settings"]
-        fig.suptitle(f"Input {r['window'].split(' (')[0]}  |  {NORM_SHORT[norm]}", fontsize=18, fontweight="bold")
+        fig.suptitle(f"Input {r['window'].split(' (')[0]}  |  {NORM_SHORT[norm]}" + ("\nDDPM output: [u'v'] anomaly" if anom else ""),
+                     fontsize=18, fontweight="bold")
         fig.text(0.5, 0.005, f"test, {r['n_cases']} cases, cos(lat) weighted | {r['run']}",
                  ha="center", fontsize=8, color="0.4")
         fig.tight_layout(rect=(0, 0.02, 1, 1))
-        out = f"{ROOT}/Figures/compare_h{r['n_hist']}_{norm}_test.png"
+        out = f"{ROOT}/Figures/compare_h{r['n_hist']}_{norm}{'_anom' if anom else ''}_test.png"
         fig.savefig(out)
         print("wrote", out)
 
