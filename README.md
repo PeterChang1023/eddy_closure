@@ -115,6 +115,12 @@ t only: `PR0_ddpm3d_h1_C_perlev_es_20261208_123943` (early stop at epoch 99). Wh
 `PR0_ddpm3d_h41_C_global_es_20261208_111734`, `PR0_ddpm3d_h1_C_global_es_20261208_140121`; their figures are
 `Figures/*_global_test.png`.
 
+**Normalizations side by side** (input t-40 … t): `Figures/compare_h41_per_lev_vs_global_test.png`.
+
+**What the DDPM outputs.** The full $[\overline{u'v'}]$ (z-scored with one mean/std per level, which keeps the
+latitude structure), not an anomaly. The linear baselines predict the anomaly from the (level, latitude)
+climatology and add the climatology back. All scores are on the full field. Next step: train the DDPM on the anomaly.
+
 ## Structure
 
 - `Code/`: `preprocess.py`, `preprocess_3d.py`, `ddpm_closure.py` (data, split, normalization, model, training, sampling, scores), `train_ddpm.py` (command-line training), `eval_ddpm.py` (ensemble evaluation), `compare_baselines.py` (LR, EOF-LR, LLR with the DDPM's window), `plot_compare.py` (one comparison figure per window), `plot_run.py` (per-level scores and samples of one run), `animate_denoising.py` (denoising GIF), `baselines.py` (earlier baselines with AR1), `eddy_closure_ddpm.ipynb` (the original 1-D pipeline)
