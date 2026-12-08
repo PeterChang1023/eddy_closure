@@ -326,7 +326,7 @@ class Diffusion:
         return x
 
     @torch.no_grad()
-    def sample_fast(self, model, cond, n_lat, n_steps=100, eta=1.0, generator=None, clip_x0=12.0):
+    def sample_fast(self, model, cond, n_lat, n_steps=100, eta=1.0, generator=None, clip_x0=12.0, callback=None):
         """DDIM sampler (Song et al. 2021) on an evenly strided subset of the diffusion steps.
 
         eta=1 is stochastic like DDPM, eta=0 deterministic. With n_steps=n_steps_total and eta=1
@@ -348,6 +348,8 @@ class Diffusion:
             if clip_x0:
                 x0 = x0.clamp(-clip_x0, clip_x0)
                 eps = (x - a_t.sqrt() * x0) / (1 - a_t).sqrt()
+            if callback is not None:  # e.g. to record the denoising trajectory: (step, diffusion t, x_t, predicted x0)
+                callback(j, int(i), x, x0)
             if j + 1 == len(ts):
                 x = x0
                 break
