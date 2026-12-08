@@ -29,6 +29,9 @@ p = argparse.ArgumentParser()
 p.add_argument("--run", required=True)
 p.add_argument("--ckpt", default="best.pt")
 p.add_argument("--case", type=float, default=0.5, help="position in the test period, 0 = first, 1 = last")
+p.add_argument("--pick", choices=("case", "balanced"), default="balanced",
+               help="balanced: the test time whose [u'v'] has the strongest positive AND negative structure "
+                    "(largest min(max, -min)); case: use --case")
 p.add_argument("--ens", type=int, default=8)
 p.add_argument("--sample-steps", type=int, default=100)
 p.add_argument("--seed", type=int, default=0)
@@ -49,7 +52,12 @@ for k in ("u", "T", "EMF"):
     assert np.allclose(np.ravel(saved[k][0]), np.ravel(norm.stats[k][0]), rtol=1e-5, atol=1e-5), k
 fields_n = {k: norm.transform(k, fields[k]).astype(np.float32) for k in ("u", "T", "EMF")}
 test = split["test"]
-i = int(round(a.case * (len(test) - 1)))
+if a.pick == "balanced":
+    e = fields["EMF"][test]
+    i = int(np.argmax(np.minimum(e.max((1, 2)), -e.min((1, 2)))))
+    print(f"balanced pick: max {e[i].max():.1f}, min {e[i].min():.1f} m2/s2")
+else:
+    i = int(round(a.case * (len(test) - 1)))
 t = int(test[i])
 ds = dc.ClosureDataset(fields_n, test, n_hist)
 cond, y = ds[i]
