@@ -59,7 +59,7 @@ def main():
                  f"climatology (not z-scored)\ntest, {r['n_cases']} cases, cos(lat) weighted, lower is better; "
                  f"LR {s['LR_features']} features, EOF-LR K={s['EOF_K']}", ha="center", va="top", fontsize=11.5)
         fig.text(0.5, 0.005, f"DDPM run {r['run']}", ha="center", fontsize=8, color="0.4")
-        fig.tight_layout(rect=(0, 0.02, 1, 0.80))
+        fig.tight_layout(rect=(0, 0.02, 1, 0.865))
         out = f"{ROOT}/Figures/compare_h{r['n_hist']}_{norm}_test.png"
         fig.savefig(out)
         print("wrote", out)

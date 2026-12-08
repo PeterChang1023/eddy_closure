@@ -60,7 +60,7 @@ for ax in axs:
     ax.grid(alpha=0.3)
     ax.legend(fontsize=10)
 titles(fig, 0.91)
-fig.tight_layout(rect=(0, 0.02, 1, 0.83))
+fig.tight_layout(rect=(0, 0.02, 1, 0.885))
 out = f"{ROOT}/Figures/eval_levels_h{n_hist}_{norm}_test.png"
 fig.savefig(out)
 print("wrote", out)
@@ -85,7 +85,7 @@ axes[0, 0].invert_yaxis()
 for ax in axes[-1]:
     ax.set_xlabel("latitude")
 titles(fig, 0.958, "\n[u'v'] in m$^2$ s$^{-2}$; colour range of each row set by its truth")
-fig.tight_layout(rect=(0, 0.01, 1, 0.905))
+fig.tight_layout(rect=(0, 0.01, 1, 0.935))
 out = f"{ROOT}/Figures/samples_h{n_hist}_{norm}_test.png"
 fig.savefig(out)
 print("wrote", out)
