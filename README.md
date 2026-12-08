@@ -1,9 +1,15 @@
 # Eddy Closure Model
 
 Data-driven eddy closure for the zonal-mean circulation of an idealized dry dynamical core (Dycore).
-A **DDPM** (Denoising Diffusion Probabilistic Model) learns to generate the barotropic, zonal-mean
+A **DDPM** (Denoising Diffusion Probabilistic Model) learns to generate the zonal-mean
 eddy momentum flux from the past state of the mean flow. A **Robinson model** then uses that flux
 to step the mean wind forward.
+
+<p align="center"><img src="Figures/denoising_h41_per_lev_day18638.gif" width="80%"></p>
+
+*The DDPM generating $[\overline{u'v'}]$ (latitude × sigma) for one test day, from pure noise to the final sample,
+given $[\overline{u}]$ and $[\overline{T}]$ at t-40 … t. Top left: the sample being denoised; top right: the model's
+current estimate of the clean field; bottom: mean of 8 members, and the truth.*
 
 ## Motivation
 
@@ -64,7 +70,10 @@ Location on lorenz: `/data92/PeterChang/Dycore_data/PR0/`, HDF5 files with one d
 
 ## Results (2026-12-08)
 
-Multi-level PR0, test period, 300 evenly spaced times, 16-member DDIM ensembles, cos(lat)-weighted. Climatology RMSE is 15.6 m²/s². Numbers are in `results/`; figures `Figures/compare_h41_test.png` and `Figures/compare_h1_test.png`. Every method in a column gets exactly the same input: $[\overline{u}]$, $[\overline{T}]$ on all 20 levels and 64 latitudes.
+Multi-level PR0, test period, 300 evenly spaced times, 16-member DDIM ensembles, cos(lat)-weighted, in m²/s².
+Every method in a column gets exactly the same input: $[\overline{u}]$, $[\overline{T}]$ on all 20 levels and 64
+latitudes. Inputs and outputs of the DDPM are z-scored **per level** (each sigma level's mean and std over time and
+latitude, training period). Numbers are in `results/`.
 
 | Method | input t-40 … t: RMSE / CRPS | input t only: RMSE / CRPS |
 |---|---|---|
@@ -72,16 +81,43 @@ Multi-level PR0, test period, 300 evenly spaced times, 16-member DDIM ensembles,
 | LR (no compression) | 5.51 / 2.78 | **8.57** / **3.83** |
 | EOF-LR (160 EOFs) | 4.80 / 2.36 | 12.05 / 5.04 |
 | LLR (per grid point) | 12.22 / 4.95 | 14.81 / 5.92 |
+| climatology | 15.57 | 15.57 |
 
-- DDPM runs: t-40 … t is `PR0_ddpm3d_h41_C_perlev_ema200_flip_20261208_002905` (per-level z-score, EMA, hemispheric flip, 200 epochs, lorenz); t only is `PR0_ddpm3d_h1_C_perlev_es_20261208_123943` (same settings, early stopping at epoch 99, hinton).
-- With the 41-step window the DDPM is best (12% lower RMSE than EOF-LR). Full LR (104,960 features, 40,572 training samples) is worse than EOF-LR there.
-- With t only, full LR (2,560 features) is best; the DDPM is about as good as EOF-LR. The EOFs beyond 160 (0.5% of the variance) still carry information about $[\overline{u'v'}]$ at a single time.
-- Most of the DDPM's skill comes from the input history (RMSE 11.93 with t only, 4.22 with t-40 … t).
-- Global z-score with early stopping (`PR0_ddpm3d_h41_C_global_es_20261208_111734`) gives 4.29 / 2.02, about the same as per-level.
+- With the 41-step window the DDPM is best (12% lower RMSE than EOF-LR).
+- With t only, full LR is best and the DDPM is about as good as EOF-LR: most of the DDPM's skill comes from the
+  input history.
+- Whole-field z-score (one mean/std per variable) gives almost the same DDPM: 4.29 / 2.02 (t-40 … t) and
+  12.33 / 4.91 (t only).
+- CRPS scores the whole ensemble, not only its mean; the baselines get a Gaussian with their residual std.
+
+<p align="center">
+<img src="Figures/compare_h41_per_lev_test.png" width="49%"> <img src="Figures/compare_h1_per_lev_test.png" width="49%">
+</p>
+
+**How to read the scores.** Whether a level is learned well is judged by the *ratio* RMSE / climatology RMSE, where
+the climatology RMSE is how much $[\overline{u'v'}]$ itself varies at that level. The *absolute* error (m²/s²) is
+largest in the upper troposphere (σ ≈ 0.2–0.3) because $[\overline{u'v'}]$ is largest there (climatology RMSE ≈ 29,
+cores reach ±100), yet the ratio there is the best, about 0.2. Near the surface the absolute error is small (≈ 2.5)
+but $[\overline{u'v'}]$ varies little (≈ 5), so the ratio is about 0.5. The ensemble std is likewise largest aloft;
+that marks large signals, not poor learning.
+
+<p align="center"><img src="Figures/eval_levels_h41_per_lev_test.png" width="85%"></p>
+
+*Left: absolute RMSE of the ensemble mean, ensemble spread and climatology RMSE per level. Right: their ratio.*
+
+<p align="center"><img src="Figures/samples_h41_per_lev_test.png" width="95%"></p>
+
+*Four test days (rows): truth, ensemble mean, |ensemble mean − truth| and ensemble std (16 members); the last two
+share one colour scale, so one can see whether the spread marks where the errors are.*
+
+**Runs.** t-40 … t: `PR0_ddpm3d_h41_C_perlev_ema200_flip_20261208_002905` (EMA, hemispheric flip, 200 epochs);
+t only: `PR0_ddpm3d_h1_C_perlev_es_20261208_123943` (early stop at epoch 99). Whole-field versions:
+`PR0_ddpm3d_h41_C_global_es_20261208_111734`, `PR0_ddpm3d_h1_C_global_es_20261208_140121`; their figures are
+`Figures/*_global_test.png`.
 
 ## Structure
 
-- `Code/`: `preprocess.py`, `preprocess_3d.py`, `ddpm_closure.py` (data, split, normalization, model, training, sampling, scores), `train_ddpm.py` (command-line training), `eval_ddpm.py` (ensemble evaluation), `compare_baselines.py` (LR, EOF-LR, LLR with the DDPM's window), `plot_compare.py` (one comparison figure per window), `baselines.py` (earlier baselines with AR1), `eddy_closure_ddpm.ipynb` (the original 1-D pipeline)
+- `Code/`: `preprocess.py`, `preprocess_3d.py`, `ddpm_closure.py` (data, split, normalization, model, training, sampling, scores), `train_ddpm.py` (command-line training), `eval_ddpm.py` (ensemble evaluation), `compare_baselines.py` (LR, EOF-LR, LLR with the DDPM's window), `plot_compare.py` (one comparison figure per window), `plot_run.py` (per-level scores and samples of one run), `animate_denoising.py` (denoising GIF), `baselines.py` (earlier baselines with AR1), `eddy_closure_ddpm.ipynb` (the original 1-D pipeline)
 - `Figures/`: generated plots
 - `results/`: score files (JSON) behind the results table
 - On lorenz only: `data/` (preprocessed fields), `runs/` (checkpoints), `logs/`
