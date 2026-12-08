@@ -40,7 +40,7 @@ p.add_argument("--ema", type=float, default=0.999, help="EMA decay; 0 = off")
 p.add_argument("--hemi-flip", action="store_true", help="mirror half the training samples about the equator")
 p.add_argument("--target", choices=("full", "anomaly"), default="full",
                help="full: generate [u'v']; anomaly: generate [u'v'] minus its training-period time mean at each "
-                    "(level, latitude) (saved as emf_climatology.npy); inputs are unchanged either way")
+                    "(level, latitude), antisymmetrized about the equator (saved as emf_climatology.npy); inputs unchanged")
 p.add_argument("--skill-every", type=int, default=20, help="sample-based skill every N epochs; 0 = off")
 p.add_argument("--skill-cases", type=int, default=400)
 p.add_argument("--skill-ens", type=int, default=16)
@@ -91,10 +91,10 @@ for k, idx in split.items():
     print(f"{k:5s}: {len(idx):6d} samples, target days {days[idx[0]]:8.1f} - {days[idx[-1]]:8.1f}", flush=True)
 
 if a.target == "anomaly":
-    # the climatology uses training targets only; the flip would need an exactly antisymmetric climatology
-    assert not a.hemi_flip, "--hemi-flip is not implemented for --target anomaly"
+    # climatology from training targets only. Its antisymmetric part about the equator is used, so that the
+    # hemispheric flip ([u'v'] -> -[u'v'] mirrored) maps an anomaly exactly onto the flipped anomaly.
     assert not a.final_cases and not a.skill_every, "use eval_ddpm.py to score anomaly runs (adds the climatology back)"
-    emf_clim = fields["EMF"][split["train"]].mean(0, dtype=np.float64).astype(np.float32)
+    emf_clim = dc.emf_climatology(fields["EMF"], split["train"])
     np.save(f"{run_dir}/emf_climatology.npy", emf_clim)
     fields["EMF"] = fields["EMF"] - emf_clim
     print("target: [u'v'] anomaly (minus the training-period mean at each (level, latitude))", flush=True)

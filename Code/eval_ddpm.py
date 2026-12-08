@@ -70,7 +70,7 @@ split = dc.walk_forward_split(n_time, cfg.get("split_hist", n_hist), tuple(cfg["
 emf_full = fields["EMF"]                      # scoring is always on the full [u'v']
 emf_clim = 0.0
 if cfg.get("target", "full") == "anomaly":    # the model generates [u'v'] minus this climatology
-    emf_clim = fields["EMF"][split["train"]].mean(0, dtype=np.float64).astype(np.float32)
+    emf_clim = dc.emf_climatology(fields["EMF"], split["train"])
     assert np.allclose(emf_clim, np.load(f"{run_dir}/emf_climatology.npy"), atol=1e-4), "climatology differs"
     fields = dict(fields, EMF=fields["EMF"] - emf_clim)
     print("target: anomaly; the training climatology is added back before scoring", flush=True)

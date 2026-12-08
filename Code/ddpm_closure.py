@@ -36,6 +36,14 @@ def load_fields(path, spinup_steps=0):
     return out
 
 
+def emf_climatology(emf, train_idx):
+    """Training-period time mean of [u'v'] at each ([level,] latitude), antisymmetrized about the equator
+    ((c - mirror(c)) / 2): [u'v'] changes sign under the hemispheric flip, so with this climatology the flip of
+    an anomaly is exactly the anomaly of the flipped field. The symmetric part removed is tiny for PR0."""
+    c = emf[train_idx].mean(0, dtype=np.float64)
+    return (0.5 * (c - c[..., ::-1])).astype(np.float32)
+
+
 def walk_forward_split(n_time, n_hist, frac=(0.7, 0.15, 0.15), n_folds=1, fold=None):
     """Chronological train/valid/test blocks of *target* time indices, with no overlap.
 
