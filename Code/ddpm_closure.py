@@ -294,8 +294,12 @@ class Diffusion:
 
     def loss(self, model, x0, cond, generator=None):
         b = x0.shape[0]
-        t = torch.randint(0, self.n_steps, (b,), device=x0.device, generator=generator)
-        noise = torch.randn(x0.shape, device=x0.device, generator=generator)
+        if generator is None:
+            t = torch.randint(0, self.n_steps, (b,), device=x0.device)
+            noise = torch.randn(x0.shape, device=x0.device)
+        else:  # fixed-seed evaluation: draw on the CPU generator, then move (same numbers on CPU or GPU)
+            t = torch.randint(0, self.n_steps, (b,), generator=generator).to(x0.device)
+            noise = torch.randn(x0.shape, generator=generator).to(x0.device)
         return F.mse_loss(model(self.q_sample(x0, t, noise), t, cond), noise)
 
     @torch.no_grad()
@@ -333,9 +337,10 @@ class Diffusion:
         """
         ts = torch.linspace(self.n_steps - 1, 0, n_steps).round().long()
         abar = self.abar
-        x = torch.randn((cond.shape[0], 1, *np.atleast_1d(n_lat).tolist()), generator=generator)
+        dev = cond.device
+        x = torch.randn((cond.shape[0], 1, *np.atleast_1d(n_lat).tolist()), generator=generator).to(dev)
         for j, i in enumerate(ts):
-            t = torch.full((cond.shape[0],), int(i), dtype=torch.long)
+            t = torch.full((cond.shape[0],), int(i), dtype=torch.long, device=dev)
             eps = model(x, t, cond)
             a_t = abar[i]
             a_p = abar[ts[j + 1]] if j + 1 < len(ts) else torch.tensor(1.0)
@@ -348,7 +353,7 @@ class Diffusion:
                 break
             sig = eta * ((1 - a_p) / (1 - a_t) * (1 - a_t / a_p)).sqrt()
             x = a_p.sqrt() * x0 + (1 - a_p - sig ** 2).clamp(min=0).sqrt() * eps
-            x = x + sig * torch.randn(x.shape, generator=generator)
+            x = x + sig * torch.randn(x.shape, generator=generator).to(dev)
         return x
 
 
@@ -399,6 +404,7 @@ def sample_skill(model, diff, dataset, norm, truth_phys, n_cases=400, n_ens=16, 
     (not all n_cases*n_ens at once) to keep memory small.
     """
     model.eval()
+    dev = next(model.parameters()).device
     g = torch.Generator().manual_seed(seed)
     pick = np.linspace(0, len(dataset) - 1, min(n_cases, len(dataset))).astype(int)
     shape = tuple(dataset[0][1].shape[1:])
@@ -408,7 +414,7 @@ def sample_skill(model, diff, dataset, norm, truth_phys, n_cases=400, n_ens=16, 
     out = []
     for k in range(0, len(pick), per):
         cond = torch.stack([dataset[i][0] for i in pick[k:k + per]]).repeat_interleave(n_ens, 0)
-        out.append(diff.sample_fast(model, cond, shape, n_steps, generator=g))
+        out.append(diff.sample_fast(model, cond.to(dev), shape, n_steps, generator=g).cpu())
     ens = norm.inverse("EMF", torch.cat(out).numpy().reshape(len(pick), n_ens, *shape))
     obs = truth_phys[pick]
     mean = ens.mean(1)
@@ -432,7 +438,9 @@ def eval_loss(model, diff, loader, seed=0):
     model.eval()
     g = torch.Generator().manual_seed(seed)
     tot, n = 0.0, 0
+    dev = next(model.parameters()).device
     for cond, y in loader:
+        cond, y = cond.to(dev, non_blocking=True), y.to(dev, non_blocking=True)
         tot += diff.loss(model, y, cond, generator=g).item() * len(y)
         n += len(y)
     return tot / n
@@ -472,6 +480,11 @@ def plot_losses(hist, path, title=""):
     return fig
 
 
+def cpu_state(model):
+    """state_dict with CPU tensors, so checkpoints load the same on lorenz (CPU) and hinton (GPU)."""
+    return {k: v.detach().cpu() for k, v in model.state_dict().items()}
+
+
 def train(model, diff, loaders, epochs, lr, run_dir, fig_dir, run_name, config,
           ema_decay=None, skill_every=0, skill_kw=None, patience=0, min_delta=1e-3):
     """Train and save a loss-vs-epoch figure every epoch.
@@ -487,6 +500,7 @@ def train(model, diff, loaders, epochs, lr, run_dir, fig_dir, run_name, config,
     """
     os.makedirs(run_dir, exist_ok=True)
     os.makedirs(fig_dir, exist_ok=True)
+    dev = next(model.parameters()).device  # CPU or GPU: batches are moved to the model's device
     opt = torch.optim.AdamW(model.parameters(), lr=lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
     ema = EMA(model, ema_decay) if ema_decay else None
@@ -499,6 +513,7 @@ def train(model, diff, loaders, epochs, lr, run_dir, fig_dir, run_name, config,
         model.train()
         t0, tot, n = time.time(), 0.0, 0
         for cond, y in loaders["train"]:
+            cond, y = cond.to(dev, non_blocking=True), y.to(dev, non_blocking=True)
             loss = diff.loss(model, y, cond)
             opt.zero_grad()
             loss.backward()
@@ -528,10 +543,10 @@ def train(model, diff, loaders, epochs, lr, run_dir, fig_dir, run_name, config,
                     f"  spread/skill {rec['test']['spread_skill']:.2f}")
             if score < best:
                 best = score
-                torch.save(net.state_dict(), os.path.join(run_dir, "best.pt"))
+                torch.save(cpu_state(net), os.path.join(run_dir, "best.pt"))
         elif not skill_every and hist["valid"][-1] < best:
             best = hist["valid"][-1]
-            torch.save(net.state_dict(), os.path.join(run_dir, "best.pt"))
+            torch.save(cpu_state(net), os.path.join(run_dir, "best.pt"))
         stop = False
         if patience:
             if hist["valid"][-1] < best_vl * (1 - min_delta):
@@ -549,5 +564,5 @@ def train(model, diff, loaders, epochs, lr, run_dir, fig_dir, run_name, config,
         plt.close(plot_losses(hist, fig_path, run_name))  # refreshed every epoch
         if stop:
             break
-    torch.save(net.state_dict(), os.path.join(run_dir, "last.pt"))
+    torch.save(cpu_state(net), os.path.join(run_dir, "last.pt"))
     return hist, fig_path

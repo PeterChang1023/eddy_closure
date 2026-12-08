@@ -17,7 +17,7 @@ import matplotlib.pyplot as plt
 
 import ddpm_closure as dc
 
-ROOT = "/data92/PeterChang/eddy_closure"
+ROOT = os.environ.get("EDDY_ROOT", "/data92/PeterChang/eddy_closure")  # hinton: /cache/PeterChang/eddy_closure
 
 p = argparse.ArgumentParser()
 p.add_argument("--exp", default="PR0")
@@ -45,12 +45,22 @@ p.add_argument("--min-delta", type=float, default=1e-3, help="relative improveme
 p.add_argument("--final-cases", type=int, default=1000,
                help="cases for the final scoring of best.pt; 0 = skip (use eval_ddpm.py instead)")
 p.add_argument("--final-ens", type=int, default=32, help="members for the final scoring of best.pt")
+p.add_argument("--device", default="auto", help="auto (cuda if available), cpu or cuda")
+p.add_argument("--gpu-mem-gb", type=float, default=24, help="cap on this process's GPU memory (shared GPU)")
 p.add_argument("--threads", type=int, default=30)
 p.add_argument("--seed", type=int, default=0)
 p.add_argument("--tag", default="")
 a = p.parse_args()
 
 torch.set_num_threads(a.threads)
+device = torch.device("cuda" if a.device == "auto" and torch.cuda.is_available() else
+                      ("cpu" if a.device == "auto" else a.device))
+if device.type == "cuda":
+    torch.cuda.set_per_process_memory_fraction(min(1.0, a.gpu_mem_gb * 2**30 / torch.cuda.get_device_properties(0).total_memory))
+    torch.backends.cuda.matmul.allow_tf32 = True
+    torch.backends.cudnn.allow_tf32 = True
+    torch.backends.cudnn.benchmark = True
+print("device", device, flush=True)
 torch.manual_seed(a.seed)
 np.random.seed(a.seed)
 
@@ -84,7 +94,9 @@ loaders = {
     k: torch.utils.data.DataLoader(
         dc.ClosureDataset(fields_n, idx, a.n_hist, hemi_flip=(a.hemi_flip and k == "train"),
                           emf_flip_offset=flip_offset),
-        batch_size=a.batch_size, shuffle=(k == "train"), drop_last=(k == "train"))
+        batch_size=a.batch_size, shuffle=(k == "train"), drop_last=(k == "train"),
+        num_workers=(4 if device.type == "cuda" else 0), pin_memory=(device.type == "cuda"),
+        persistent_workers=(device.type == "cuda"))
     for k, idx in split.items()
 }
 
@@ -104,7 +116,7 @@ for k in ("train", "valid", "test"):
           f"{days[t - a.n_hist + 1]:.2f} ... {days[t]:.2f} ({a.n_hist} steps)", flush=True)
 config["window_check"] = chk
 
-model = dc.UNet1D(cond_ch=2 * a.n_hist, base=a.base_channels, dim=2 if a.levels else 1)
+model = dc.UNet1D(cond_ch=2 * a.n_hist, base=a.base_channels, dim=2 if a.levels else 1).to(device)
 diff = dc.Diffusion(a.diffusion_steps)
 print(f"{sum(q.numel() for q in model.parameters()) / 1e6:.2f} M parameters", flush=True)
 
@@ -118,7 +130,7 @@ if not a.final_cases:
     raise SystemExit
 
 # final scoring of best.pt with a larger ensemble, plus example profiles
-model.load_state_dict(torch.load(f"{run_dir}/best.pt"))
+model.load_state_dict(torch.load(f"{run_dir}/best.pt", map_location=device))
 model.eval()
 final = {k: dc.sample_skill(model, diff, loaders[k].dataset, norm, truth[k], n_cases=a.final_cases,
                             n_ens=a.final_ens, n_steps=a.sample_steps, seed=1) for k in ("valid", "test")}
@@ -133,7 +145,7 @@ ds = loaders["test"].dataset
 pick = np.linspace(0, len(ds) - 1, n_cases).astype(int)
 cond = torch.stack([ds[i][0] for i in pick]).repeat_interleave(n_ens, 0)
 shape = tuple(ds[0][1].shape[1:])
-samp = norm.inverse("EMF", diff.sample_fast(model, cond, shape, a.sample_steps).numpy().reshape(n_cases, n_ens, *shape))
+samp = norm.inverse("EMF", diff.sample_fast(model, cond.to(device), shape, a.sample_steps).cpu().numpy().reshape(n_cases, n_ens, *shape))
 if not a.levels:
     fig, axes = plt.subplots(1, n_cases, figsize=(4 * n_cases, 3.2), dpi=120, sharey=True)
     for ax, c in zip(axes, range(n_cases)):

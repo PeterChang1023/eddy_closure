@@ -17,6 +17,7 @@ Example (on lorenz):
 """
 import argparse
 import json
+import os
 import math
 
 import numpy as np
@@ -27,7 +28,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 import ddpm_closure as dc
 
-ROOT = "/data92/PeterChang/eddy_closure"
+ROOT = os.environ.get("EDDY_ROOT", "/data92/PeterChang/eddy_closure")  # hinton: /cache/PeterChang/eddy_closure
 p = argparse.ArgumentParser()
 p.add_argument("--run", required=True)
 a = p.parse_args()
