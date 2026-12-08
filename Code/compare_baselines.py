@@ -64,12 +64,15 @@ clim = y[tr].mean(0)
 shape = clim.shape
 lags = np.arange(n_hist)[::-1]                           # offsets n_hist-1 ... 0: times t-n_hist+1 ... t, oldest first
 
-# inputs z-scored per level with training statistics (the window reaches back n_hist-1 steps)
+# inputs z-scored like the DDPM run (per level, or one mean/std for the whole field), with training statistics
+# (the window reaches back n_hist-1 steps)
 t_used = np.arange(tr[0] - n_hist + 1, tr[-1] + 1)
+in_norm = cfg.get("norm", "per_lev")
+axes_ms = (0, 2) if in_norm == "per_lev" else (0, 1, 2)
 Z = {}
 for k in ("u", "T"):
-    m = fields[k][t_used].mean((0, 2), keepdims=True)
-    s = fields[k][t_used].std((0, 2), keepdims=True)
+    m = fields[k][t_used].mean(axes_ms, keepdims=True)
+    s = fields[k][t_used].std(axes_ms, keepdims=True)
     Z[k] = ((fields[k] - m) / s).astype(np.float32)      # (time, lev, lat)
 
 # ---- window check: every method builds its inputs from `times(idx)`
@@ -84,6 +87,7 @@ for name, idx in (("train", tr), ("valid", va), ("test", tt)):
     assert tm.min() >= 0, name
 assert times(va).min() > tr.max() and times(tt).min() > va.max(), "inputs reach into an earlier block"
 win = f"t-{n_hist - 1} ... t ({n_hist} steps)" if n_hist > 1 else "t only (1 step)"
+log(f"input z-score: {in_norm}")
 log(f"window {win} for all methods; train {len(tr)}, valid {len(va)}, test {len(tt)} cases")
 
 Ytr, Yva = (y[tr] - clim).reshape(len(tr), -1), (y[va] - clim).reshape(len(va), -1)
@@ -260,7 +264,7 @@ def score(mu, sig, weighted, axes):
     return {k: (np.round(v, 4).tolist() if np.ndim(v) else round(float(v), 4)) for k, v in d.items()}
 
 
-res = {"run": a.run, "n_hist": n_hist, "window": win, "n_cases": int(len(tt)), "lev": np.asarray(lev).tolist(),
+res = {"run": a.run, "n_hist": n_hist, "window": win, "norm": in_norm, "n_cases": int(len(tt)), "lev": np.asarray(lev).tolist(),
        "settings": {"LR_alpha": lr_alpha, "LR_features": n_feat, "EOF_K": eof_K, "EOF_alpha": eof_alpha,
                     "LLR_alpha": llr_alpha}}
 for name, (mu, sig) in {"LR": (mu_lr, sig_lr), "EOF-LR": (mu_eof, sig_eof), "LLR": (mu_llr, sig_llr)}.items():
