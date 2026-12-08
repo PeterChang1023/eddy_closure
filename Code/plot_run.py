@@ -63,27 +63,34 @@ out = f"{ROOT}/Figures/eval_levels_h{n_hist}_{norm}_test.png"
 fig.savefig(out)
 print("wrote", out)
 
-# ---- samples: truth, ensemble mean, one member, ensemble std at evenly spaced test times
+# ---- samples: truth, ensemble mean, |ensemble mean - truth|, ensemble std at evenly spaced test times.
+# The error and the std share one colour scale per row, so one can see whether the spread marks the errors.
 sel = np.linspace(0, len(obs) - 1, a.n_show).astype(int)
 mean = ens.mean(1)
-fig, axes = plt.subplots(a.n_show, 4, figsize=(17, 3.3 * a.n_show + 0.8), dpi=110, sharex=True, sharey=True)
+fig, axes = plt.subplots(a.n_show, 4, figsize=(17, 3.3 * a.n_show + 0.8), dpi=110, sharex=True, sharey=True,
+                         layout="constrained")
 for r, k in enumerate(sel):
     vmax = np.abs(obs[k]).max()
-    lv = np.linspace(-vmax, vmax, 21)
+    err, sd = np.abs(mean[k] - obs[k]), ens[k].std(0, ddof=1)
+    emax = float(np.percentile(np.concatenate([err.ravel(), sd.ravel()]), 99.5))
     for j, (fld, ttl) in enumerate(((obs[k], "truth"), (mean[k], "ensemble mean"),
-                                    (ens[k, 0], "one member"), (ens[k].std(0), "ensemble std"))):
+                                    (err, "|ens. mean - truth|"), (sd, "ensemble std"))):
         ax = axes[r, j]
-        cf = ax.contourf(lat, lev, fld, levels=lv if j < 3 else 11, cmap="RdBu_r" if j < 3 else "viridis",
-                         extend="both")
+        if j < 2:
+            cf = ax.contourf(lat, lev, fld, levels=np.linspace(-vmax, vmax, 21), cmap="RdBu_r", extend="both")
+        else:
+            cf = ax.contourf(lat, lev, fld, levels=np.linspace(0, emax, 11), cmap="viridis", extend="max")
         ax.set_title(f"day {days[k]:.1f}: {ttl}")
-        cb = fig.colorbar(cf, ax=ax)
-        cb.ax.tick_params(labelsize=9)
+        if j in (1, 3):  # one colour bar for truth + mean, one for error + std
+            cb = fig.colorbar(cf, ax=axes[r, j - 1:j + 1].tolist(), shrink=0.95, pad=0.01)
+            cb.ax.tick_params(labelsize=9)
     axes[r, 0].set_ylabel("sigma")
 axes[0, 0].invert_yaxis()
 for ax in axes[-1]:
     ax.set_xlabel("latitude")
-titles(fig, "samples")
-fig.tight_layout(rect=(0, 0.01, 1, 1))
+fig.suptitle(f"DDPM samples  |  input {win_short}  |  {NORM_SHORT[norm]}", fontsize=20, fontweight="bold")
+fig.text(0.5, -0.005, f"[u'v'] in m$^2$ s$^{{-2}}$; test, {res['n_ens']} members  |  run {a.run}", ha="center",
+         fontsize=8, color="0.4")
 out = f"{ROOT}/Figures/samples_h{n_hist}_{norm}_test.png"
 fig.savefig(out)
 print("wrote", out)
