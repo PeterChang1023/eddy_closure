@@ -5,7 +5,7 @@ Panels (latitude x sigma, physical units m^2 s^-2, same colour scale):
   2. the model's current estimate of the clean field for member 1 (predicted x0)
   3. ensemble mean of that estimate over all members
   4. truth
-Uses the DDIM sampler (same as eval_ddpm.py), one frame per sampler step, plus a few frames held at the end.
+Uses the DDIM sampler (same as eval_ddpm.py), one frame per sampler step. The first frame (pure noise) and the\nfirst steps are shown slowly, later steps faster, and the final state is held for 4 s.
 
 Example (lorenz):
     taskset -c 0-3 python animate_denoising.py --run PR0_ddpm3d_h41_C_perlev_ema200_flip_20261208_002905 --threads 4
@@ -21,7 +21,6 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
-from matplotlib.animation import FuncAnimation, PillowWriter  # noqa: E402
 
 import ddpm_closure as dc
 
@@ -32,8 +31,6 @@ p.add_argument("--ckpt", default="best.pt")
 p.add_argument("--case", type=float, default=0.5, help="position in the test period, 0 = first, 1 = last")
 p.add_argument("--ens", type=int, default=8)
 p.add_argument("--sample-steps", type=int, default=100)
-p.add_argument("--hold", type=int, default=20, help="extra frames showing the final state")
-p.add_argument("--fps", type=int, default=12)
 p.add_argument("--seed", type=int, default=0)
 p.add_argument("--threads", type=int, default=4)
 a = p.parse_args()
@@ -88,7 +85,9 @@ levels = np.linspace(-vmax, vmax, 25)
 rmse_final = float(np.sqrt(((phys(final[:, 0].numpy()).mean(0) - truth) ** 2 *
                             np.cos(np.deg2rad(lat))).mean() / np.cos(np.deg2rad(lat)).mean()))
 
-fig, axs = plt.subplots(1, 4, figsize=(15, 3.9), dpi=90, sharey=True)
+plt.rcParams.update({"font.size": 14, "axes.titlesize": 15, "axes.labelsize": 14})
+fig, axs = plt.subplots(2, 2, figsize=(12, 10), dpi=80, sharex=True, sharey=True)
+axs = axs.ravel()
 titles = ("x_t (member 1): being denoised", "predicted clean field (member 1)",
           f"ensemble mean of prediction ({a.ens} members)", "truth")
 
@@ -96,25 +95,51 @@ titles = ("x_t (member 1): being denoised", "predicted clean field (member 1)",
 def draw(k):
     j, step, x, x0 = frames[min(k, len(frames) - 1)]
     fields_k = (phys(x[0]), phys(x0[0]), phys(x0).mean(0), truth)
-    for ax, f, ttl in zip(axs, fields_k, titles):
+    for n, (ax, f, ttl) in enumerate(zip(axs, fields_k, titles)):
         ax.clear()
         ax.contourf(lat, lev, np.clip(f, -vmax, vmax), levels=levels, cmap="RdBu_r", extend="both")
-        ax.set_title(ttl, fontsize=9)
-        ax.set_xlabel("latitude")
-    axs[0].set_ylabel("sigma")
+        ax.set_title(ttl)
+        if n >= 2:
+            ax.set_xlabel("latitude")
+        if n % 2 == 0:
+            ax.set_ylabel("sigma")
     axs[0].set_ylim(1, 0)
-    noise = float((1 - diff.abar[step]).sqrt()) if j < len(frames) - 1 else 0.0
     done = k >= len(frames) - 1
-    fig.suptitle(f"DDPM denoising of [u'v'] at test day {days[t]:.1f}, input [u],[T] at t-{n_hist - 1} ... t   |   "
-                 + (f"done: ensemble-mean RMSE {rmse_final:.2f} m$^2$/s$^2$" if done else
-                    f"sampler step {j + 1}/{a.sample_steps}, diffusion t = {step}, noise std {noise:.2f}"),
-                 fontsize=10)
+    noise = 0.0 if done else float((1 - diff.abar[step]).sqrt())
+    if done:
+        status = f"done: ensemble-mean RMSE {rmse_final:.2f} m$^2$/s$^2$"
+    elif j == 0:
+        status = "start: pure Gaussian noise"
+    else:
+        status = f"step {j + 1}/{a.sample_steps}   noise std {noise:.2f}"
+    fig.suptitle(f"DDPM denoising of [u'v'], test day {days[t]:.1f}\n"
+                 f"input [u],[T] at t-{n_hist - 1} ... t      {status}", fontsize=16)
 
 
-draw(0)
+def duration(k):
+    """ms per frame: slow at the start, where the field changes most, faster later, long hold at the end."""
+    if k == 0:
+        return 2500
+    if k >= len(frames) - 1:
+        return 4000
+    if k < 10:
+        return 600
+    if k < 30:
+        return 250
+    return 90
+
+
+from PIL import Image  # noqa: E402
+
 sm = plt.cm.ScalarMappable(cmap="RdBu_r", norm=plt.Normalize(-vmax, vmax))
-fig.colorbar(sm, ax=axs, shrink=0.85, pad=0.01, label="[u'v'] (m$^2$/s$^2$)")
-anim = FuncAnimation(fig, draw, frames=len(frames) + a.hold, interval=1000 / a.fps)
+draw(0)
+fig.colorbar(sm, ax=axs.tolist(), shrink=0.9, pad=0.02, label="[u'v'] (m$^2$/s$^2$)")
+images, durs = [], []
+for k in range(len(frames)):
+    draw(k)
+    fig.canvas.draw()
+    images.append(Image.fromarray(np.asarray(fig.canvas.buffer_rgba())[..., :3]).convert("P", palette=Image.ADAPTIVE))
+    durs.append(duration(k))
 out = f"{ROOT}/Figures/denoising_{a.run}.gif"
-anim.save(out, writer=PillowWriter(fps=a.fps))
-print("wrote", out, f"({len(frames) + a.hold} frames)")
+images[0].save(out, save_all=True, append_images=images[1:], duration=durs, loop=0, optimize=True)
+print("wrote", out, f"({len(images)} frames, {sum(durs) / 1000:.1f} s)")
