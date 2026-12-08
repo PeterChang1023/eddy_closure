@@ -68,6 +68,14 @@ Location on lorenz: `/data92/PeterChang/Dycore_data/PR0/`, HDF5 files with one d
 - **Same test times for every window:** `train_ddpm.py --split-hist 41` (the default) places the train/valid/test blocks as for a 41-step window, whatever `--n-hist` is.
 - **Output of each run:** `Figures/loss_<run>.png` (training / validation / testing loss vs epoch, updated every epoch), plus `runs/<run>/` (best and last weights, loss history, normalization stats).
 
+> [!IMPORTANT]
+> **No information from the validation or test period is used anywhere.** The z-score mean and std are computed
+> from the training period only and saved in `runs/<run>/normalization.json`. At evaluation (`eval_ddpm.py`) they
+> are recomputed and checked against that file (the run stops if they differ). Test inputs are standardized, and
+> the generated $[\overline{u'v'}]$ is converted back to m²/s², with these **training** constants, never with test
+> statistics. The truth is the raw $[\overline{u'v'}]$ in physical units, and the climatology in the score ratios
+> is the training-period mean. A real forecast cannot know future statistics, so using them would inflate the scores.
+
 ## Results (2026-12-08)
 
 Multi-level PR0, test period, 300 evenly spaced times, 16-member DDIM ensembles, cos(lat)-weighted, in m²/s².
