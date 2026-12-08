@@ -85,7 +85,8 @@ log(f"window t-{n_hist - 1} ... t ({n_hist} steps) for all baselines")
 
 
 def ridge_select(XtX, XtY, Xva_fn, Yva, alphas, scale):
-    """Solve (XtX + alpha*scale*I) W = XtY for each alpha; keep the best on validation MSE."""
+    """Solve (XtX + alpha*scale*I) W = XtY for each alpha; keep the best on validation MSE.
+    Warns when the best alpha is at the edge of the grid."""
     best = None
     I = np.eye(len(XtX))
     for al in alphas:
@@ -94,6 +95,8 @@ def ridge_select(XtX, XtY, Xva_fn, Yva, alphas, scale):
         log(f"   alpha {al:g}: valid MSE {mse:.3f}")
         if best is None or mse < best[1]:
             best = (al, mse, W)
+    if best[0] in (alphas[0], alphas[-1]):
+        log(f"   WARNING: best alpha {best[0]:g} is at the edge of the grid")
     return best
 
 
@@ -130,7 +133,7 @@ def llr_predict(W, idx):
 
 
 best = None
-for al in (1e-6, 1e-4, 1e-2, 1e-1):
+for al in (1e-9, 1e-8, 1e-7, 1e-6, 1e-5):
     W = np.linalg.solve(XtX + al * scale * np.eye(nf), XtY[..., None])[..., 0]
     mse = float(((llr_predict(W, va) - (y[va] - clim)) ** 2).mean())
     log(f"   LLR alpha {al:g}: valid MSE {mse:.3f}")
@@ -152,11 +155,11 @@ evals, evecs = np.linalg.eigh(C)
 order = np.argsort(evals)[::-1]
 evals, evecs = evals[order], evecs[:, order]
 expl = np.cumsum(evals) / evals.sum()
-log("   variance explained by 10/20/40/80 EOFs:", [round(float(expl[n - 1]), 3) for n in (10, 20, 40, 80)])
-PC_all = ((F.astype(np.float64) - fmean) @ evecs[:, :80]).astype(np.float64)  # (time, 80)
+log("   variance explained by 20/40/80/160 EOFs:", [round(float(expl[n - 1]), 3) for n in (20, 40, 80, 160)])
+PC_all = ((F.astype(np.float64) - fmean) @ evecs[:, :160]).astype(np.float64)  # (time, 160)
 Ytr, Yva = (y[tr] - clim).reshape(len(tr), -1), (y[va] - clim).reshape(len(va), -1)
 best = None
-for K in (10, 20, 40, 80):
+for K in (20, 40, 80, 160):
     def feats(idx, K=K):
         P = PC_all[:, :K] / np.sqrt(evals[:K])               # unit-variance PCs
         times = idx[:, None] - lags[None]
@@ -165,8 +168,8 @@ for K in (10, 20, 40, 80):
     XtXe, XtYe = Xtr.T @ Xtr, Xtr.T @ Ytr
     sc = np.trace(XtXe) / len(XtXe)
     log(f"   K = {K} EOFs ({41 * K} features)")
-    b = ridge_select(XtXe, XtYe, lambda W: feats(va) @ W, Yva, (1e-3, 1e-2, 1e-1, 1.0), sc)
-    if best is None or b[1] < best[1]:
+    b = ridge_select(XtXe, XtYe, lambda W: feats(va) @ W, Yva, (1e-6, 1e-5, 1e-4, 1e-3, 1e-2), sc)
+    if best is None or b[1] < best[2]:  # compare validation MSE
         best = (K, b[0], b[1], b[2], feats)
 eof_K, eof_alpha, _, W_eof, eof_feats = best
 sig_eof = (eof_feats(tr) @ W_eof - Ytr).std(0).reshape(shape)
@@ -176,7 +179,7 @@ mu_eof = clim + (eof_feats(tt) @ W_eof).reshape(obs.shape)
 log("LR-t: ridge from [u],[T] at time t only")
 Xtr, Xva = F[tr].astype(np.float64), F[va].astype(np.float64)
 XtXt, XtYt = Xtr.T @ Xtr, Xtr.T @ Ytr
-b = ridge_select(XtXt, XtYt, lambda W: Xva @ W, Yva, (1e0, 1e1, 1e2, 1e3, 1e4), 1.0)
+b = ridge_select(XtXt, XtYt, lambda W: Xva @ W, Yva, (1e-3, 1e-2, 1e-1, 1e0, 1e1), 1.0)
 lrt_alpha, W_lrt = b[0], b[2]
 sig_lrt = (Xtr @ W_lrt - Ytr).std(0).reshape(shape)
 mu_lrt = clim + (F[tt].astype(np.float64) @ W_lrt).reshape(obs.shape)
