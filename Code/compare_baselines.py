@@ -107,8 +107,8 @@ def ridge_select(XtX, XtY, Xva_fn, alphas, scale, name):
     return best
 
 
-ALPHAS = (1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1e0, 1e1)
-EOF_ALPHAS = (1e-9, 1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2)
+ALPHAS = (1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1e0, 1e1)
+EOF_ALPHAS = (1e-11, 1e-10, 1e-9, 1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1e0)
 
 # ---------------------------------------------------------------- LR: whole window, no compression
 n_feat = n_hist * F.shape[1]
@@ -221,7 +221,7 @@ def llr_predict(W, idx):
 
 
 best = None
-LLR_ALPHAS = (1e-9, 1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3)
+LLR_ALPHAS = (0.0, 1e-11, 1e-10, 1e-9, 1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3)
 for al in LLR_ALPHAS:
     W = np.linalg.solve(XtX + al * scale * np.eye(nf), XtY[..., None])[..., 0]
     mse = float(((llr_predict(W, va) - (y[va] - clim)) ** 2).mean())
