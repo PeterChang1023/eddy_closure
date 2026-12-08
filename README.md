@@ -7,27 +7,27 @@ to step the mean wind forward.
 
 ## Motivation
 
-Physically, the eddy momentum flux [u'v'\bar] drives the evolution of the zonal-mean wind [u\bar],
-but [u'v'\bar] cannot be computed directly from [u\bar]. That is the closure problem.
+Physically, the eddy momentum flux $[\overline{u'v'}]$ drives the evolution of the zonal-mean wind $[\overline{u}]$,
+but $[\overline{u'v'}]$ cannot be computed directly from $[\overline{u}]$. That is the closure problem.
 This project learns that missing link from Dycore output.
 
 ## Notation
 
 | Symbol | Meaning |
 |---|---|
-| `x\bar` | zonal mean of x (e.g. `u\bar` = zonal-mean zonal wind) |
-| `x'` | deviation from the zonal mean |
-| `u'v'\bar` | zonal mean of the eddy momentum flux (EMF) |
-| `[x\bar]` | barotropic (pressure-weighted vertical mean) and zonal mean of x |
+| $\overline{x}$ | zonal mean of $x$ (e.g. $\overline{u}$ = zonal-mean zonal wind) |
+| $x'$ | deviation from the zonal mean, $x' = x - \overline{x}$ |
+| $\overline{u'v'}$ | zonal mean of the eddy momentum flux (EMF) |
+| $[\overline{x}]$ | barotropic (pressure-weighted vertical mean) and zonal mean of $x$ |
 
-Other variables follow the same pattern (e.g. `[T\bar]`).
-The barotropic mean is pressure-weighted: `[x] = (1/ps) ∫ x dp`.
+Other variables follow the same pattern (e.g. $[\overline{T}]$).
+The barotropic mean is pressure-weighted: $[x] = \frac{1}{p_s}\int_0^{p_s} x\,dp$.
 
 ## Pipeline
 
-1. **Input:** [u\bar] and [T\bar] at the 41 time steps t-40, ..., t (the current time and the 10 days before it, 6-hourly). Set by `n_hist` = 41, the number of input steps.
-2. **DDPM:** generates [u'v'\bar] at the current time.
-3. **Robinson model:** uses the current [u'v'\bar] to compute [u\bar] at the next time step.
+1. **Input:** $[\overline{u}]$ and $[\overline{T}]$ at the 41 time steps $t-40, \dots, t$ (the current time and the 10 days before it, 6-hourly). Set by `n_hist` = 41, the number of input steps.
+2. **DDPM:** generates $[\overline{u'v'}]$ at the current time.
+3. **Robinson model:** uses the current $[\overline{u'v'}]$ to compute $[\overline{u}]$ at the next time step.
 4. Repeat for longer forecasts.
 
 ## Data
@@ -52,10 +52,10 @@ Location on lorenz: `/data92/PeterChang/Dycore_data/PR0/`, HDF5 files with one d
 
 ## Training setup
 
-- **Preprocessing:** `Code/preprocess.py` computes [u\bar], [T\bar] and [u'v'\bar], shape (time, lat), into `data/<EXP>_barotropic_zonal_mean.nc` (netCDF with time and lat coordinates). The levels are sigma levels, so the pressure-weighted mean is `sum_k x_k dsigma_k` with half-levels 0, 0.05, …, 1. Latitudes are T42 Gaussian latitudes.
-- **Normalization:** z-score (mean 0, std 1) per variable, using statistics from the training period only. Never min-max to [-1, 1], because atmospheric fields have no upper bound.
+- **Preprocessing:** `Code/preprocess.py` computes $[\overline{u}]$, $[\overline{T}]$ and $[\overline{u'v'}]$, shape (time, lat), into `data/<EXP>_barotropic_zonal_mean.nc` (netCDF with time and lat coordinates). The levels are sigma levels, so the pressure-weighted mean is $[x] = \sum_k x_k\,\Delta\sigma_k$ with half-levels $\sigma = 0, 0.05, \dots, 1$. Latitudes are T42 Gaussian latitudes.
+- **Normalization:** z-score (mean 0, std 1) per variable, using statistics from the training period only. Never min-max to $[-1, 1]$, because atmospheric fields have no upper bound.
 - **Split:** chronological walk-forward (train → valid → test, default 70/15/15), with an `n_hist`-step (41-step) gap between blocks so no input window overlaps another block. Expanding-window folds are optional.
-- **DDPM:** 1-D U-Net over latitude, conditioned on the 82 input channels (41 steps × [u\bar], [T\bar]). It uses epsilon prediction, a cosine schedule and 1000 diffusion steps.
+- **DDPM:** 1-D U-Net over latitude, conditioned on the 82 input channels (41 steps × $[\overline{u}]$, $[\overline{T}]$). It uses epsilon prediction, a cosine schedule and 1000 diffusion steps.
 - **Output of each run:** `Figures/loss_<run>.png` (training / validation / testing loss vs epoch, updated every epoch), plus `runs/<run>/` (best and last weights, loss history, normalization stats).
 
 ## Structure
