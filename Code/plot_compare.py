@@ -31,30 +31,24 @@ def main():
 
     methods = (("DDPM", "o-", "C0"), ("LR", "s-", "C1"), ("EOF-LR", "^-", "C2"), ("LLR", "v-", "C3"))
     res = [json.load(open(f"{ROOT}/runs/{r}/eval_compare_test.json")) for r in a.runs]
-    xmax = [max(max(r[m]["per_level_coslat"][k]) for r in res for m, _, _ in methods) * 1.05
-            for k in ("rmse_ratio", "crps_ratio")]
+    xmax = max(max(r[m]["per_level_coslat"]["rmse_ratio"]) for r in res for m, _, _ in methods) * 1.05
     plt.rcParams.update({"font.size": 12, "axes.labelsize": 13})
     for r in res:
         norm = r.get("norm", "per_lev")
-        fig, axs = plt.subplots(1, 2, figsize=(12, 6.4), dpi=130, sharey=True)
+        fig, ax = plt.subplots(figsize=(7.5, 6.6), dpi=130)
         for m, mk, col in methods:
             pl, c = r[m]["per_level_coslat"], r[m]["coslat"]
-            axs[0].plot(pl["rmse_ratio"], r["lev"], mk, color=col, ms=5,
-                        label=f"{m}  {c['rmse']:.2f} ({c['rmse_ratio']:.2f})")
-            axs[1].plot(pl["crps_ratio"], r["lev"], mk, color=col, ms=5,
-                        label=f"{m}  {c['crps']:.2f} ({c['crps_ratio']:.2f})")
-        for ax, xm, xl, tl in zip(axs, xmax, ("RMSE / climatology RMSE", "CRPS / climatology MAE"),
-                                  ("RMSE, all levels (ratio)", "CRPS, all levels (ratio)")):
-            ax.set_xlim(0, xm)
-            ax.axvline(1, color="0.6", lw=0.8, ls="--")
-            ax.set_xlabel(xl)
-            ax.grid(alpha=0.3)
-            ax.legend(fontsize=10, title=tl, title_fontsize=10)
-        axs[0].set_ylabel("sigma")
-        axs[0].invert_yaxis()
+            ax.plot(pl["rmse_ratio"], r["lev"], mk, color=col, ms=5, label=f"{m}  {c['rmse']:.2f} ({c['rmse_ratio']:.2f})")
+        ax.set_xlim(0, xmax)
+        ax.axvline(1, color="0.6", lw=0.8, ls="--")
+        ax.set_xlabel("RMSE / climatology RMSE  (lower is better)")
+        ax.grid(alpha=0.3)
+        ax.legend(fontsize=10, title="RMSE in m$^2$/s$^2$, all levels (ratio)", title_fontsize=10)
+        ax.set_ylabel("sigma")
+        ax.invert_yaxis()
         s = r["settings"]
-        fig.suptitle(f"Input {r['window'].split(' (')[0]}  |  {NORM_SHORT[norm]}", fontsize=20, fontweight="bold")
-        fig.text(0.5, 0.005, f"test, {r['n_cases']} cases, cos(lat) weighted  |  DDPM run {r['run']}",
+        fig.suptitle(f"Input {r['window'].split(' (')[0]}  |  {NORM_SHORT[norm]}", fontsize=18, fontweight="bold")
+        fig.text(0.5, 0.005, f"test, {r['n_cases']} cases, cos(lat) weighted | {r['run']}",
                  ha="center", fontsize=8, color="0.4")
         fig.tight_layout(rect=(0, 0.02, 1, 1))
         out = f"{ROOT}/Figures/compare_h{r['n_hist']}_{norm}_test.png"

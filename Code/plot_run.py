@@ -50,7 +50,6 @@ axs[0].plot(pl["spread"], lev, "s--", label=f"ensemble spread (all levels {c['sp
 axs[0].plot(pl["clim_rmse"], lev, "k-", lw=1, label=f"climatology RMSE (all levels {c['clim_rmse']:.2f})")
 axs[0].set_xlabel(r"m$^2$ s$^{-2}$")
 axs[1].plot(pl["rmse_ratio"], lev, "o-", label=f"RMSE / climatology RMSE ({c['rmse_ratio']:.2f})")
-axs[1].plot(pl["crps_ratio"], lev, "s--", label=f"CRPS / climatology MAE ({c['crps_ratio']:.2f})")
 axs[1].set_xlabel("ratio (lower is better)")
 axs[0].set_ylabel("sigma")
 axs[0].invert_yaxis()
@@ -89,8 +88,6 @@ axes[0, 0].invert_yaxis()
 for ax in axes[-1]:
     ax.set_xlabel("latitude")
 fig.suptitle(f"DDPM samples  |  input {win_short}  |  {NORM_SHORT[norm]}", fontsize=20, fontweight="bold")
-fig.text(0.5, -0.005, f"[u'v'] in m$^2$ s$^{{-2}}$; test, {res['n_ens']} members  |  run {a.run}", ha="center",
-         fontsize=8, color="0.4")
 out = f"{ROOT}/Figures/samples_h{n_hist}_{norm}_test.png"
 fig.savefig(out)
 print("wrote", out)
