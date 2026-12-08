@@ -21,7 +21,7 @@ NORM_TEXT = {
     "per_lev": "z-score PER LEVEL: mean/std of each sigma level over time and latitude (training period)",
     "global": "z-score WHOLE FIELD: one mean/std per variable over time, all levels and latitudes (training period)",
 }
-NORM_SHORT = {"per_lev": "per-level z-score", "global": "whole-field z-score"}
+NORM_SHORT = {"per_lev": "per-level z-score", "global": "whole-field z-score"}  # figure titles: keywords only
 
 
 def main():
@@ -36,7 +36,7 @@ def main():
     plt.rcParams.update({"font.size": 12, "axes.labelsize": 13})
     for r in res:
         norm = r.get("norm", "per_lev")
-        fig, axs = plt.subplots(1, 2, figsize=(12, 7.2), dpi=130, sharey=True)
+        fig, axs = plt.subplots(1, 2, figsize=(12, 6.4), dpi=130, sharey=True)
         for m, mk, col in methods:
             pl, c = r[m]["per_level_coslat"], r[m]["coslat"]
             axs[0].plot(pl["rmse_ratio"], r["lev"], mk, color=col, ms=5,
@@ -53,13 +53,10 @@ def main():
         axs[0].set_ylabel("sigma")
         axs[0].invert_yaxis()
         s = r["settings"]
-        fig.suptitle(f"Input: [u], [T] at {r['window']}  ->  [u'v'](t)    |    {NORM_SHORT[norm]}",
-                     fontsize=18, fontweight="bold", y=0.985)
-        fig.text(0.5, 0.905, f"{NORM_TEXT[norm]}\nbaselines use the same input z-score and predict [u'v'] minus "
-                 f"climatology (not z-scored)\ntest, {r['n_cases']} cases, cos(lat) weighted, lower is better; "
-                 f"LR {s['LR_features']} features, EOF-LR K={s['EOF_K']}", ha="center", va="top", fontsize=11.5)
-        fig.text(0.5, 0.005, f"DDPM run {r['run']}", ha="center", fontsize=8, color="0.4")
-        fig.tight_layout(rect=(0, 0.02, 1, 0.865))
+        fig.suptitle(f"Input {r['window'].split(' (')[0]}  |  {NORM_SHORT[norm]}", fontsize=20, fontweight="bold")
+        fig.text(0.5, 0.005, f"test, {r['n_cases']} cases, cos(lat) weighted  |  DDPM run {r['run']}",
+                 ha="center", fontsize=8, color="0.4")
+        fig.tight_layout(rect=(0, 0.02, 1, 1))
         out = f"{ROOT}/Figures/compare_h{r['n_hist']}_{norm}_test.png"
         fig.savefig(out)
         print("wrote", out)

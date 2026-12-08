@@ -1,8 +1,8 @@
 """Per-level scores and test samples of one DDPM run, redrawn from its saved evaluation (no new sampling).
 
 Reads runs/<run>/eval_test.json and ensemble_test.npz (eval_ddpm.py) and history.json, writes
-Figures/eval_levels_h<n>_<norm>_test.png and Figures/samples_h<n>_<norm>_test.png, with large titles that
-say the input window and how the mean/std normalization was done.
+Figures/eval_levels_h<n>_<norm>_test.png and Figures/samples_h<n>_<norm>_test.png, with short keyword titles
+(input window, normalization).
 
 Example:
     python plot_run.py --run PR0_ddpm3d_h41_C_perlev_ema200_flip_20261208_002905
@@ -17,7 +17,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-from plot_compare import NORM_SHORT, NORM_TEXT
+from plot_compare import NORM_SHORT
 
 ROOT = os.environ.get("EDDY_ROOT", "/data92/PeterChang/eddy_closure")
 p = argparse.ArgumentParser()
@@ -32,21 +32,19 @@ z = np.load(f"{run_dir}/ensemble_test.npz")
 ens, obs, days, lat, lev = z["ens"], z["obs"], z["day"], z["lat"], z["lev"]
 n_hist, norm = cfg["n_hist"], cfg.get("norm", "per_lev")
 win = f"t-{n_hist - 1} ... t ({n_hist} steps)" if n_hist > 1 else "t only (1 step)"
-head = f"DDPM, input [u], [T] at {win}    |    {NORM_SHORT[norm]}"
-sub = (f"{NORM_TEXT[norm]}; [u], [T] and [u'v'] all z-scored this way\n"
-       f"test, {res['n_cases']} cases x {res['n_ens']} members, cos(lat) weighted")
+win_short = win.split(" (")[0]
 plt.rcParams.update({"font.size": 12, "axes.labelsize": 13, "axes.titlesize": 13})
 
 
-def titles(fig, top, extra=""):
-    fig.suptitle(head, fontsize=18, fontweight="bold", y=0.985)
-    fig.text(0.5, top, sub + extra, ha="center", va="top", fontsize=11.5)
-    fig.text(0.5, 0.005, f"run {a.run}", ha="center", fontsize=8, color="0.4")
+def titles(fig, what):
+    fig.suptitle(f"DDPM {what}  |  input {win_short}  |  {NORM_SHORT[norm]}", fontsize=20, fontweight="bold")
+    fig.text(0.5, 0.005, f"test, {res['n_cases']} cases x {res['n_ens']} members, cos(lat) weighted  |  run {a.run}",
+             ha="center", fontsize=8, color="0.4")
 
 
 # ---- per-level scores
 pl, c = res["per_level_coslat"], res["coslat"]
-fig, axs = plt.subplots(1, 2, figsize=(12, 6.6), dpi=130, sharey=True)
+fig, axs = plt.subplots(1, 2, figsize=(12, 6.0), dpi=130, sharey=True)
 axs[0].plot(pl["rmse"], lev, "o-", label=f"ensemble-mean RMSE (all levels {c['rmse']:.2f})")
 axs[0].plot(pl["spread"], lev, "s--", label=f"ensemble spread (all levels {c['spread']:.2f})")
 axs[0].plot(pl["clim_rmse"], lev, "k-", lw=1, label=f"climatology RMSE (all levels {c['clim_rmse']:.2f})")
@@ -59,8 +57,8 @@ axs[0].invert_yaxis()
 for ax in axs:
     ax.grid(alpha=0.3)
     ax.legend(fontsize=10)
-titles(fig, 0.91)
-fig.tight_layout(rect=(0, 0.02, 1, 0.885))
+titles(fig, "scores")
+fig.tight_layout(rect=(0, 0.02, 1, 1))
 out = f"{ROOT}/Figures/eval_levels_h{n_hist}_{norm}_test.png"
 fig.savefig(out)
 print("wrote", out)
@@ -68,7 +66,7 @@ print("wrote", out)
 # ---- samples: truth, ensemble mean, one member, ensemble std at evenly spaced test times
 sel = np.linspace(0, len(obs) - 1, a.n_show).astype(int)
 mean = ens.mean(1)
-fig, axes = plt.subplots(a.n_show, 4, figsize=(17, 3.3 * a.n_show + 1.6), dpi=110, sharex=True, sharey=True)
+fig, axes = plt.subplots(a.n_show, 4, figsize=(17, 3.3 * a.n_show + 0.8), dpi=110, sharex=True, sharey=True)
 for r, k in enumerate(sel):
     vmax = np.abs(obs[k]).max()
     lv = np.linspace(-vmax, vmax, 21)
@@ -84,8 +82,8 @@ for r, k in enumerate(sel):
 axes[0, 0].invert_yaxis()
 for ax in axes[-1]:
     ax.set_xlabel("latitude")
-titles(fig, 0.958, "\n[u'v'] in m$^2$ s$^{-2}$; colour range of each row set by its truth")
-fig.tight_layout(rect=(0, 0.01, 1, 0.935))
+titles(fig, "samples")
+fig.tight_layout(rect=(0, 0.01, 1, 1))
 out = f"{ROOT}/Figures/samples_h{n_hist}_{norm}_test.png"
 fig.savefig(out)
 print("wrote", out)
