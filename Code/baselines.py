@@ -112,7 +112,8 @@ XtY = np.zeros(shape + (nf,))
 for k in range(0, len(tr), a.chunk):
     idx = tr[k:k + a.chunk]
     X = llr_features(idx).astype(np.float64)
-    Xg = X.transpose(2, 3, 0, 1).reshape(-1, len(idx), nf)              # (grid, n, feature)
+    # contiguous copy: a strided view here makes numpy skip BLAS (75 s instead of 0.4 s per chunk)
+    Xg = np.ascontiguousarray(X.transpose(2, 3, 0, 1)).reshape(-1, len(idx), nf)  # (grid, n, feature)
     Yg = (y[idx] - clim).reshape(len(idx), -1).T[:, :, None]            # (grid, n, 1)
     XtX += (Xg.transpose(0, 2, 1) @ Xg).reshape(shape + (nf, nf))       # batched BLAS
     XtY += (Xg.transpose(0, 2, 1) @ Yg)[..., 0].reshape(shape + (nf,))
@@ -123,7 +124,8 @@ def llr_predict(W, idx):
     out = np.empty((len(idx),) + shape)
     for k in range(0, len(idx), a.chunk):
         X = llr_features(idx[k:k + a.chunk]).astype(np.float64)
-        out[k:k + a.chunk] = np.einsum("nalg,lga->nlg", X, W)
+        Xg = np.ascontiguousarray(X.transpose(2, 3, 0, 1)).reshape(-1, len(X), nf)  # (grid, n, feature)
+        out[k:k + a.chunk] = (Xg @ W.reshape(-1, nf, 1))[..., 0].T.reshape((len(X),) + shape)
     return out
 
 
