@@ -127,7 +127,8 @@ t only: `PR0_ddpm3d_h1_C_perlev_es_20261208_123943` (early stop at epoch 99). Wh
 
 **What the DDPM outputs.** The full $[\overline{u'v'}]$ (z-scored with one mean/std per level, which keeps the
 latitude structure), not an anomaly. The linear baselines predict the anomaly from the (level, latitude)
-climatology and add the climatology back. All scores are on the full field. Next step: train the DDPM on the anomaly.
+climatology and add the climatology back. All scores are on the full field. On the branch `exp/uv-anomaly-output`
+the DDPM outputs the anomaly instead (see the last section).
 
 ## Structure
 
@@ -142,3 +143,28 @@ climatology and add the climatology back. All scores are on the full field. Next
 - **hinton** (1× H100, shared): GPU training and the kernel ridge regression. Project copy at `/cache/PeterChang/eddy_closure`; data there is deleted when the work is done.
 - **Mac mini** (main editing machine): `~/Projects/eddy_closure` (code, README, Figures, notebook; no `data/`, `runs/`, `logs/`).
 - **MacBook Air** (occasional editing): `~/Projects/eddy_closure`.
+
+## Experiment: DDPM output = [u'v'] anomaly (branch `exp/uv-anomaly-output`)
+
+> **On this branch the DDPM outputs the [u'v'] anomaly, not the full [u'v'].**
+> anomaly = [u'v'] − climatology, where the climatology is the **training-period** time mean of [u'v'] at each
+> (level, latitude). The inputs ([u], [T] at t-40 … t) are unchanged.
+
+- **Training (`train_ddpm.py --target anomaly`):** subtract the climatology from [u'v'], then z-score the anomaly
+  (per-level or whole-field, mean and std from the training period only). Hemispheric flip on, early stopping.
+  The climatology is made antisymmetric about the equator so the flip stays exact; the removed symmetric part is
+  tiny (RMS 0.12 m²/s², vs 9.5 for the climatology) and is learned as part of the anomaly.
+- **Scoring:** DDPM sample (z-scored anomaly) → un-z-score with the training mean/std → anomaly in m²/s² → add the
+  training climatology back → full [u'v'], scored against the true full [u'v'] on the test period. Same 300 test
+  cases × 16 members as above.
+
+| z-score | DDPM output full [u'v'] (main) | DDPM output [u'v'] anomaly (this branch) |
+|---|---|---|
+| per-level | 4.22 / 1.99 (0.271) | 4.24 / 1.99 (0.273) |
+| whole-field | 4.29 / 2.02 (0.276) | 4.28 / 2.01 (0.275) |
+
+RMSE / CRPS in m²/s², RMSE ratio to climatology in parentheses (cos(lat) weighted). Outputting the anomaly makes
+almost no difference. Both anomaly runs had their best epoch at the last epoch (192 and 197), so they may still
+improve a little with longer training.
+
+![DDPM output: full [u'v'] vs anomaly](Figures/compare_h41_full_vs_anom_test.png)
