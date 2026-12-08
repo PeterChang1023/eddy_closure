@@ -108,6 +108,7 @@ def ridge_select(XtX, XtY, Xva_fn, alphas, scale, name):
 
 
 ALPHAS = (1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1e0, 1e1)
+EOF_ALPHAS = (1e-9, 1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2)
 
 # ---------------------------------------------------------------- LR: whole window, no compression
 n_feat = n_hist * F.shape[1]
@@ -182,7 +183,7 @@ for K_ in Ks:
     Xtr = feats(tr)
     XtX, XtY = Xtr.T @ Xtr, Xtr.T @ Ytr
     log(f"   K = {K_} EOFs ({n_hist * K_} features)")
-    b = ridge_select(XtX, XtY, lambda W: feats(va) @ W, ALPHAS, np.trace(XtX) / len(XtX), f"EOF-LR K={K_}")
+    b = ridge_select(XtX, XtY, lambda W: feats(va) @ W, EOF_ALPHAS, np.trace(XtX) / len(XtX), f"EOF-LR K={K_}")
     if best is None or b[1] < best[2]:
         best = (K_, b[0], b[1], b[2], feats)
 eof_K, eof_alpha, _, W_eof, eof_feats = best
