@@ -27,6 +27,9 @@ p.add_argument("--levels", action="store_true",
 p.add_argument("--norm", choices=("global", "per_lev"), default=None,
                help="z-score: one mean/std per variable (global) or per level; default per_lev with --levels")
 p.add_argument("--n-hist", type=int, default=41, help="input steps t-n_hist+1 ... t; 41 = t-40 ... t")
+p.add_argument("--split-hist", type=int, default=41,
+               help="window length used only to place the train/valid/test blocks; 41 keeps the same test times "
+                    "for every input window (must be >= --n-hist)")
 p.add_argument("--spinup-steps", type=int, default=20000)
 p.add_argument("--epochs", type=int, default=200)
 p.add_argument("--lr", type=float, default=2e-4)
@@ -79,7 +82,8 @@ lat, days = fields["lat"], fields["time"]
 n_time, n_lat = fields["u"].shape[0], fields["u"].shape[-1]
 n_lev = fields["u"].shape[1] if a.levels else None
 print("data", data_file, {k: fields[k].shape for k in ("u", "T", "EMF")}, flush=True)
-split = dc.walk_forward_split(n_time, a.n_hist, config["split_frac"])
+assert a.split_hist >= a.n_hist, "--split-hist must be >= --n-hist"
+split = dc.walk_forward_split(n_time, a.split_hist, config["split_frac"])
 for k, idx in split.items():
     print(f"{k:5s}: {len(idx):6d} samples, target days {days[idx[0]]:8.1f} - {days[idx[-1]]:8.1f}", flush=True)
 

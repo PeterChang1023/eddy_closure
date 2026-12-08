@@ -66,7 +66,7 @@ data_file = f"{cfg['exp']}_zonal_mean_sigma.nc" if levels else f"{cfg['exp']}_ba
 fields = dc.load_fields(f"{ROOT}/data/{data_file}", spinup_steps=cfg["spinup_steps"])
 lat, days = fields["lat"], fields["time"]
 n_time = fields["u"].shape[0]
-split = dc.walk_forward_split(n_time, n_hist, tuple(cfg["split_frac"]))
+split = dc.walk_forward_split(n_time, cfg.get("split_hist", n_hist), tuple(cfg["split_frac"]))
 norm = dc.Normalizer(per_lev=(cfg.get("norm") == "per_lev")).fit(fields, split["train"], n_hist)
 saved = json.load(open(f"{run_dir}/normalization.json"))
 for k in ("u", "T", "EMF"):  # must match what the model was trained with
